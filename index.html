@@ -1,0 +1,1210 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Image Processing Playground - Interactive Demos</title>
+    <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+    <header>
+        <h1>Image Processing Playground</h1>
+        <p class="subtitle">Interactive explorations of the math behind digital image processing</p>
+
+        <div class="global-controls">
+            <div class="upload-section">
+                <label for="globalImage" class="upload-btn">
+                    <span class="icon">📁</span> Upload Global Image
+                </label>
+                <input type="file" id="globalImage" accept="image/*" hidden>
+                <span id="imageName" class="image-name">No image selected (using generated patterns)</span>
+            </div>
+            <button id="resetImage" class="reset-btn">Reset to Default</button>
+        </div>
+    </header>
+
+    <nav id="mainNav">
+        <ul>
+            <li><a href="#kernel-convolution" class="nav-link">Kernel Convolution</a></li>
+            <li><a href="#fft" class="nav-link">Fast Fourier Transform</a></li>
+            <li><a href="#zigzag" class="nav-link">Zig-Zag Patterns</a></li>
+            <li><a href="#displacement" class="nav-link">Displacement Maps</a></li>
+            <li><a href="#channel-shift" class="nav-link">Channel Shifting</a></li>
+            <li><a href="#quantization" class="nav-link">Quantization</a></li>
+            <li><a href="#logarithmic" class="nav-link">Logarithmic Adjustment</a></li>
+            <li><a href="#bezier" class="nav-link">Bézier Curves</a></li>
+            <li><a href="#keystone" class="nav-link">Keystone Correction</a></li>
+            <li><a href="#edge-detection" class="nav-link">Edge Detection</a></li>
+            <li><a href="#pixel-sorting" class="nav-link">Pixel Sorting</a></li>
+        </ul>
+    </nav>
+
+    <main>
+        <!-- Kernel Convolution Section -->
+        <section id="kernel-convolution" class="demo-section">
+            <div class="section-header">
+                <h2>Kernel Convolution</h2>
+                <p class="math-intro">A kernel is a small matrix that slides across an image, computing weighted sums of pixel neighborhoods. This fundamental operation enables blur, sharpen, edge detection, and emboss effects.</p>
+            </div>
+
+            <div class="math-explanation">
+                <h3>The Mathematics</h3>
+                <div class="formula">
+                    <code>Output(x,y) = Σᵢ Σⱼ Input(x+i, y+j) × Kernel(i,j)</code>
+                </div>
+                <p>For each pixel, we multiply its neighbors by corresponding kernel weights and sum the results. The kernel's center aligns with the target pixel.</p>
+            </div>
+
+            <div class="interactive-container">
+                <div class="diagram-panel">
+                    <h4>Interactive Kernel Visualization</h4>
+                    <canvas id="kernelDiagram" width="500" height="400"></canvas>
+                    <div class="diagram-controls">
+                        <label>Kernel Type:
+                            <select id="kernelType">
+                                <option value="blur">Blur (Box)</option>
+                                <option value="gaussian">Gaussian Blur</option>
+                                <option value="sharpen">Sharpen</option>
+                                <option value="emboss">Emboss</option>
+                                <option value="edge">Edge Detect</option>
+                            </select>
+                        </label>
+                        <label>Animation Speed:
+                            <input type="range" id="kernelSpeed" min="1" max="10" value="5">
+                        </label>
+                        <button id="kernelAnimate" class="animate-btn">▶ Animate</button>
+                    </div>
+                </div>
+
+                <div class="before-after-panel">
+                    <h4>Before & After</h4>
+                    <div class="comparison-slider" id="kernelComparison">
+                        <canvas id="kernelBefore" width="300" height="300"></canvas>
+                        <canvas id="kernelAfter" width="300" height="300"></canvas>
+                        <div class="slider-handle"></div>
+                    </div>
+                    <div class="intensity-control">
+                        <label>Intensity: <input type="range" id="kernelIntensity" min="0" max="100" value="100"></label>
+                    </div>
+                </div>
+            </div>
+
+            <div class="code-panel">
+                <h4>JavaScript Implementation</h4>
+                <pre><code class="language-javascript">function convolve(imageData, kernel) {
+    const { width, height, data } = imageData;
+    const output = new Uint8ClampedArray(data.length);
+    const kSize = kernel.length;
+    const kHalf = Math.floor(kSize / 2);
+
+    for (let y = 0; y < height; y++) {
+        for (let x = 0; x < width; x++) {
+            let r = 0, g = 0, b = 0;
+
+            // Apply kernel to neighborhood
+            for (let ky = 0; ky < kSize; ky++) {
+                for (let kx = 0; kx < kSize; kx++) {
+                    const px = Math.min(width-1, Math.max(0, x + kx - kHalf));
+                    const py = Math.min(height-1, Math.max(0, y + ky - kHalf));
+                    const idx = (py * width + px) * 4;
+                    const weight = kernel[ky][kx];
+
+                    r += data[idx] * weight;
+                    g += data[idx + 1] * weight;
+                    b += data[idx + 2] * weight;
+                }
+            }
+
+            const outIdx = (y * width + x) * 4;
+            output[outIdx] = r;
+            output[outIdx + 1] = g;
+            output[outIdx + 2] = b;
+            output[outIdx + 3] = data[outIdx + 3];
+        }
+    }
+    return new ImageData(output, width, height);
+}</code></pre>
+            </div>
+        </section>
+
+        <!-- Fast Fourier Transform Section -->
+        <section id="fft" class="demo-section">
+            <div class="section-header">
+                <h2>Fast Fourier Transform</h2>
+                <p class="math-intro">The FFT decomposes an image into its frequency components, revealing patterns invisible in spatial domain. Low frequencies represent smooth areas; high frequencies represent edges and details.</p>
+            </div>
+
+            <div class="math-explanation">
+                <h3>The Mathematics</h3>
+                <div class="formula">
+                    <code>F(u,v) = Σₓ Σᵧ f(x,y) × e^(-2πi(ux/M + vy/N))</code>
+                </div>
+                <p>Each pixel becomes a sum of sinusoidal waves. The magnitude spectrum shows which frequencies dominate, while the phase encodes structural information.</p>
+            </div>
+
+            <div class="interactive-container">
+                <div class="diagram-panel">
+                    <h4>Frequency Domain Visualization</h4>
+                    <canvas id="fftDiagram" width="500" height="400"></canvas>
+                    <div class="diagram-controls">
+                        <label>View Mode:
+                            <select id="fftMode">
+                                <option value="magnitude">Magnitude Spectrum</option>
+                                <option value="phase">Phase Spectrum</option>
+                                <option value="both">Split View</option>
+                            </select>
+                        </label>
+                        <label>Log Scale: <input type="checkbox" id="fftLogScale" checked></label>
+                        <button id="fftAnimate" class="animate-btn">▶ Show Decomposition</button>
+                    </div>
+                </div>
+
+                <div class="before-after-panel">
+                    <h4>Frequency Filtering</h4>
+                    <div class="comparison-slider" id="fftComparison">
+                        <canvas id="fftBefore" width="300" height="300"></canvas>
+                        <canvas id="fftAfter" width="300" height="300"></canvas>
+                        <div class="slider-handle"></div>
+                    </div>
+                    <div class="intensity-control">
+                        <label>Filter Type:
+                            <select id="fftFilter">
+                                <option value="lowpass">Low-Pass (Blur)</option>
+                                <option value="highpass">High-Pass (Edges)</option>
+                                <option value="bandpass">Band-Pass</option>
+                            </select>
+                        </label>
+                        <label>Cutoff: <input type="range" id="fftCutoff" min="1" max="100" value="50"></label>
+                    </div>
+                </div>
+            </div>
+
+            <div class="code-panel">
+                <h4>JavaScript Implementation</h4>
+                <pre><code class="language-javascript">// 1D FFT using Cooley-Tukey algorithm
+function fft1D(real, imag) {
+    const n = real.length;
+    if (n <= 1) return;
+
+    // Bit-reversal permutation
+    for (let i = 0, j = 0; i < n; i++) {
+        if (i < j) {
+            [real[i], real[j]] = [real[j], real[i]];
+            [imag[i], imag[j]] = [imag[j], imag[i]];
+        }
+        let k = n >> 1;
+        while (k <= j) { j -= k; k >>= 1; }
+        j += k;
+    }
+
+    // Butterfly operations
+    for (let size = 2; size <= n; size *= 2) {
+        const angle = -2 * Math.PI / size;
+        const wReal = Math.cos(angle);
+        const wImag = Math.sin(angle);
+
+        for (let start = 0; start < n; start += size) {
+            let uReal = 1, uImag = 0;
+            for (let j = 0; j < size / 2; j++) {
+                const evenIdx = start + j;
+                const oddIdx = start + j + size / 2;
+
+                const tReal = uReal * real[oddIdx] - uImag * imag[oddIdx];
+                const tImag = uReal * imag[oddIdx] + uImag * real[oddIdx];
+
+                real[oddIdx] = real[evenIdx] - tReal;
+                imag[oddIdx] = imag[evenIdx] - tImag;
+                real[evenIdx] += tReal;
+                imag[evenIdx] += tImag;
+
+                const newUReal = uReal * wReal - uImag * wImag;
+                uImag = uReal * wImag + uImag * wReal;
+                uReal = newUReal;
+            }
+        }
+    }
+}</code></pre>
+            </div>
+        </section>
+
+        <!-- Zig-Zag Pattern Section -->
+        <section id="zigzag" class="demo-section">
+            <div class="section-header">
+                <h2>Zig-Zag Patterns</h2>
+                <p class="math-intro">Zig-zag scanning reorders 2D data into 1D sequences, grouping similar frequencies together. This pattern is fundamental to JPEG compression, reading DCT coefficients from low to high frequency.</p>
+            </div>
+
+            <div class="math-explanation">
+                <h3>The Mathematics</h3>
+                <div class="formula">
+                    <code>index(x,y) = diagonal_start(x+y) + offset(x,y)</code>
+                </div>
+                <p>The pattern follows diagonals, alternating direction. For an 8×8 block, this orders 64 coefficients so that zeros (high frequencies after quantization) cluster at the end.</p>
+            </div>
+
+            <div class="interactive-container">
+                <div class="diagram-panel">
+                    <h4>Zig-Zag Path Visualization</h4>
+                    <canvas id="zigzagDiagram" width="500" height="400"></canvas>
+                    <div class="diagram-controls">
+                        <label>Block Size:
+                            <select id="zigzagSize">
+                                <option value="4">4×4</option>
+                                <option value="8" selected>8×8 (JPEG)</option>
+                                <option value="16">16×16</option>
+                            </select>
+                        </label>
+                        <label>Show Values: <input type="checkbox" id="zigzagValues" checked></label>
+                        <button id="zigzagAnimate" class="animate-btn">▶ Animate Path</button>
+                    </div>
+                </div>
+
+                <div class="before-after-panel">
+                    <h4>JPEG-Style Compression</h4>
+                    <div class="comparison-slider" id="zigzagComparison">
+                        <canvas id="zigzagBefore" width="300" height="300"></canvas>
+                        <canvas id="zigzagAfter" width="300" height="300"></canvas>
+                        <div class="slider-handle"></div>
+                    </div>
+                    <div class="intensity-control">
+                        <label>Quality (keep coefficients): <input type="range" id="zigzagQuality" min="1" max="64" value="32"></label>
+                    </div>
+                </div>
+            </div>
+
+            <div class="code-panel">
+                <h4>JavaScript Implementation</h4>
+                <pre><code class="language-javascript">function generateZigZagOrder(size) {
+    const order = [];
+    let x = 0, y = 0;
+    let goingUp = true;
+
+    for (let i = 0; i < size * size; i++) {
+        order.push({ x, y, index: i });
+
+        if (goingUp) {
+            if (y === 0 || x === size - 1) {
+                goingUp = false;
+                if (x === size - 1) y++;
+                else x++;
+            } else {
+                x++; y--;
+            }
+        } else {
+            if (x === 0 || y === size - 1) {
+                goingUp = true;
+                if (y === size - 1) x++;
+                else y++;
+            } else {
+                x--; y++;
+            }
+        }
+    }
+    return order;
+}
+
+function zigzagScan(block, order) {
+    return order.map(({ x, y }) => block[y][x]);
+}
+
+function inverseZigzag(coeffs, order, size) {
+    const block = Array(size).fill().map(() => Array(size).fill(0));
+    order.forEach(({ x, y }, i) => {
+        block[y][x] = coeffs[i] || 0;
+    });
+    return block;
+}</code></pre>
+            </div>
+        </section>
+
+        <!-- Displacement Maps Section -->
+        <section id="displacement" class="demo-section">
+            <div class="section-header">
+                <h2>Displacement Maps</h2>
+                <p class="math-intro">Displacement maps use pixel values from one image to offset pixel positions in another. This creates warping, distortion, and morphing effects based on luminance or color channels.</p>
+            </div>
+
+            <div class="math-explanation">
+                <h3>The Mathematics</h3>
+                <div class="formula">
+                    <code>Output(x,y) = Input(x + map(x,y).r × scale, y + map(x,y).g × scale)</code>
+                </div>
+                <p>The red channel typically controls horizontal displacement, green controls vertical. Values are normalized to [-1, 1] range and scaled by a user-defined factor.</p>
+            </div>
+
+            <div class="interactive-container">
+                <div class="diagram-panel">
+                    <h4>Displacement Vector Field</h4>
+                    <canvas id="displacementDiagram" width="500" height="400"></canvas>
+                    <div class="diagram-controls">
+                        <label>Map Type:
+                            <select id="displacementMap">
+                                <option value="noise">Perlin Noise</option>
+                                <option value="radial">Radial</option>
+                                <option value="wave">Wave</option>
+                                <option value="swirl">Swirl</option>
+                            </select>
+                        </label>
+                        <label>Scale: <input type="range" id="displacementScale" min="0" max="50" value="20"></label>
+                        <button id="displacementAnimate" class="animate-btn">▶ Show Flow</button>
+                    </div>
+                </div>
+
+                <div class="before-after-panel">
+                    <h4>Applied Displacement</h4>
+                    <div class="comparison-slider" id="displacementComparison">
+                        <canvas id="displacementBefore" width="300" height="300"></canvas>
+                        <canvas id="displacementAfter" width="300" height="300"></canvas>
+                        <div class="slider-handle"></div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="code-panel">
+                <h4>JavaScript Implementation</h4>
+                <pre><code class="language-javascript">function applyDisplacement(source, dispMap, scale) {
+    const { width, height } = source;
+    const output = new ImageData(width, height);
+    const srcData = source.data;
+    const mapData = dispMap.data;
+    const outData = output.data;
+
+    for (let y = 0; y < height; y++) {
+        for (let x = 0; x < width; x++) {
+            const idx = (y * width + x) * 4;
+
+            // Normalize displacement values to [-1, 1]
+            const dx = (mapData[idx] / 127.5 - 1) * scale;
+            const dy = (mapData[idx + 1] / 127.5 - 1) * scale;
+
+            // Sample from displaced position with bilinear interpolation
+            const srcX = x + dx;
+            const srcY = y + dy;
+
+            const color = bilinearSample(srcData, width, height, srcX, srcY);
+
+            outData[idx] = color.r;
+            outData[idx + 1] = color.g;
+            outData[idx + 2] = color.b;
+            outData[idx + 3] = 255;
+        }
+    }
+    return output;
+}
+
+function bilinearSample(data, w, h, x, y) {
+    const x0 = Math.floor(x), y0 = Math.floor(y);
+    const x1 = Math.min(x0 + 1, w - 1), y1 = Math.min(y0 + 1, h - 1);
+    const fx = x - x0, fy = y - y0;
+
+    const sample = (px, py) => {
+        const i = (Math.max(0, Math.min(h-1, py)) * w +
+                   Math.max(0, Math.min(w-1, px))) * 4;
+        return { r: data[i], g: data[i+1], b: data[i+2] };
+    };
+
+    const lerp = (a, b, t) => a + (b - a) * t;
+    const c00 = sample(x0, y0), c10 = sample(x1, y0);
+    const c01 = sample(x0, y1), c11 = sample(x1, y1);
+
+    return {
+        r: lerp(lerp(c00.r, c10.r, fx), lerp(c01.r, c11.r, fx), fy),
+        g: lerp(lerp(c00.g, c10.g, fx), lerp(c01.g, c11.g, fx), fy),
+        b: lerp(lerp(c00.b, c10.b, fx), lerp(c01.b, c11.b, fx), fy)
+    };
+}</code></pre>
+            </div>
+        </section>
+
+        <!-- Channel Shifting Section -->
+        <section id="channel-shift" class="demo-section">
+            <div class="section-header">
+                <h2>RGB Channel Shifting</h2>
+                <p class="math-intro">Channel shifting separates and offsets the red, green, and blue components of an image, creating chromatic aberration effects similar to analog video glitches or lens distortions.</p>
+            </div>
+
+            <div class="math-explanation">
+                <h3>The Mathematics</h3>
+                <div class="formula">
+                    <code>Output.r(x,y) = Input.r(x + Δrₓ, y + Δrᵧ)</code><br>
+                    <code>Output.g(x,y) = Input.g(x + Δgₓ, y + Δgᵧ)</code><br>
+                    <code>Output.b(x,y) = Input.b(x + Δbₓ, y + Δbᵧ)</code>
+                </div>
+                <p>Each color channel is sampled from a different offset position, creating color fringing and separation effects.</p>
+            </div>
+
+            <div class="interactive-container">
+                <div class="diagram-panel">
+                    <h4>Channel Separation Visualization</h4>
+                    <canvas id="channelDiagram" width="500" height="400"></canvas>
+                    <div class="diagram-controls">
+                        <div class="channel-controls">
+                            <label class="red">R offset: <input type="range" id="redOffset" min="-30" max="30" value="-10"></label>
+                            <label class="green">G offset: <input type="range" id="greenOffset" min="-30" max="30" value="0"></label>
+                            <label class="blue">B offset: <input type="range" id="blueOffset" min="-30" max="30" value="10"></label>
+                        </div>
+                        <label>Direction:
+                            <select id="shiftDirection">
+                                <option value="horizontal">Horizontal</option>
+                                <option value="vertical">Vertical</option>
+                                <option value="radial">Radial</option>
+                            </select>
+                        </label>
+                    </div>
+                </div>
+
+                <div class="before-after-panel">
+                    <h4>Chromatic Aberration Effect</h4>
+                    <div class="comparison-slider" id="channelComparison">
+                        <canvas id="channelBefore" width="300" height="300"></canvas>
+                        <canvas id="channelAfter" width="300" height="300"></canvas>
+                        <div class="slider-handle"></div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="code-panel">
+                <h4>JavaScript Implementation</h4>
+                <pre><code class="language-javascript">function channelShift(imageData, rOffset, gOffset, bOffset) {
+    const { width, height, data } = imageData;
+    const output = new Uint8ClampedArray(data.length);
+
+    for (let y = 0; y < height; y++) {
+        for (let x = 0; x < width; x++) {
+            const idx = (y * width + x) * 4;
+
+            // Sample each channel from offset position
+            const rIdx = getPixelIndex(x + rOffset.x, y + rOffset.y, width, height);
+            const gIdx = getPixelIndex(x + gOffset.x, y + gOffset.y, width, height);
+            const bIdx = getPixelIndex(x + bOffset.x, y + bOffset.y, width, height);
+
+            output[idx] = data[rIdx];         // Red from offset
+            output[idx + 1] = data[gIdx + 1]; // Green from offset
+            output[idx + 2] = data[bIdx + 2]; // Blue from offset
+            output[idx + 3] = data[idx + 3];  // Alpha unchanged
+        }
+    }
+    return new ImageData(output, width, height);
+}
+
+function getPixelIndex(x, y, width, height) {
+    // Clamp to image bounds
+    x = Math.max(0, Math.min(width - 1, Math.round(x)));
+    y = Math.max(0, Math.min(height - 1, Math.round(y)));
+    return (y * width + x) * 4;
+}
+
+// Radial chromatic aberration
+function radialChannelShift(imageData, strength) {
+    const { width, height } = imageData;
+    const cx = width / 2, cy = height / 2;
+
+    return processPixels(imageData, (x, y, r, g, b) => {
+        const dx = x - cx, dy = y - cy;
+        const dist = Math.sqrt(dx * dx + dy * dy);
+        const angle = Math.atan2(dy, dx);
+        const offset = dist * strength / 100;
+
+        // Each channel samples at different radial distances
+        const rSample = sampleAt(x + Math.cos(angle) * offset, y + Math.sin(angle) * offset);
+        const bSample = sampleAt(x - Math.cos(angle) * offset, y - Math.sin(angle) * offset);
+
+        return [rSample.r, g, bSample.b];
+    });
+}</code></pre>
+            </div>
+        </section>
+
+        <!-- Image Quantization Section -->
+        <section id="quantization" class="demo-section">
+            <div class="section-header">
+                <h2>Image Quantization</h2>
+                <p class="math-intro">Quantization reduces the number of colors in an image by mapping similar colors to representative values. This is essential for compression and creating stylized posterization effects.</p>
+            </div>
+
+            <div class="math-explanation">
+                <h3>The Mathematics</h3>
+                <div class="formula">
+                    <code>Quantized = floor(value / step) × step + step/2</code><br>
+                    <code>where step = 256 / levels</code>
+                </div>
+                <p>For more sophisticated results, algorithms like median-cut or k-means clustering find optimal color palettes that minimize perceptual error.</p>
+            </div>
+
+            <div class="interactive-container">
+                <div class="diagram-panel">
+                    <h4>Color Space Quantization</h4>
+                    <canvas id="quantDiagram" width="500" height="400"></canvas>
+                    <div class="diagram-controls">
+                        <label>Algorithm:
+                            <select id="quantAlgorithm">
+                                <option value="uniform">Uniform</option>
+                                <option value="mediancut">Median Cut</option>
+                                <option value="octree">Octree</option>
+                            </select>
+                        </label>
+                        <label>Colors: <input type="range" id="quantColors" min="2" max="64" value="8"></label>
+                        <label>Dithering: <input type="checkbox" id="quantDither"></label>
+                    </div>
+                </div>
+
+                <div class="before-after-panel">
+                    <h4>Posterization Effect</h4>
+                    <div class="comparison-slider" id="quantComparison">
+                        <canvas id="quantBefore" width="300" height="300"></canvas>
+                        <canvas id="quantAfter" width="300" height="300"></canvas>
+                        <div class="slider-handle"></div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="code-panel">
+                <h4>JavaScript Implementation</h4>
+                <pre><code class="language-javascript">// Uniform quantization with optional dithering
+function uniformQuantize(imageData, levels, dither = false) {
+    const { width, height, data } = imageData;
+    const output = new Uint8ClampedArray(data.length);
+    const step = 256 / levels;
+
+    // Floyd-Steinberg error diffusion matrix
+    const diffusion = [
+        [0, 0, 7/16],
+        [3/16, 5/16, 1/16]
+    ];
+
+    const errors = new Float32Array(width * height * 3);
+
+    for (let y = 0; y < height; y++) {
+        for (let x = 0; x < width; x++) {
+            const idx = (y * width + x) * 4;
+            const errIdx = (y * width + x) * 3;
+
+            for (let c = 0; c < 3; c++) {
+                let value = data[idx + c] + (dither ? errors[errIdx + c] : 0);
+                const quantized = Math.round(value / step) * step;
+                output[idx + c] = Math.max(0, Math.min(255, quantized));
+
+                if (dither) {
+                    const error = value - quantized;
+                    // Distribute error to neighbors
+                    if (x < width - 1)
+                        errors[errIdx + 3 + c] += error * 7/16;
+                    if (y < height - 1) {
+                        if (x > 0) errors[errIdx + width*3 - 3 + c] += error * 3/16;
+                        errors[errIdx + width*3 + c] += error * 5/16;
+                        if (x < width-1) errors[errIdx + width*3 + 3 + c] += error * 1/16;
+                    }
+                }
+            }
+            output[idx + 3] = data[idx + 3];
+        }
+    }
+    return new ImageData(output, width, height);
+}
+
+// Median cut algorithm for optimal palette
+function medianCut(pixels, depth) {
+    if (depth === 0 || pixels.length <= 1) {
+        return [averageColor(pixels)];
+    }
+
+    // Find channel with greatest range
+    const ranges = [0, 1, 2].map(c => {
+        const values = pixels.map(p => p[c]);
+        return Math.max(...values) - Math.min(...values);
+    });
+    const channel = ranges.indexOf(Math.max(...ranges));
+
+    // Sort and split at median
+    pixels.sort((a, b) => a[channel] - b[channel]);
+    const mid = Math.floor(pixels.length / 2);
+
+    return [
+        ...medianCut(pixels.slice(0, mid), depth - 1),
+        ...medianCut(pixels.slice(mid), depth - 1)
+    ];
+}</code></pre>
+            </div>
+        </section>
+
+        <!-- Logarithmic Color Adjustments Section -->
+        <section id="logarithmic" class="demo-section">
+            <div class="section-header">
+                <h2>Logarithmic Color Adjustments</h2>
+                <p class="math-intro">Logarithmic transformations compress or expand tonal ranges non-linearly, mimicking human perception. They're essential for HDR processing, gamma correction, and exposure adjustments.</p>
+            </div>
+
+            <div class="math-explanation">
+                <h3>The Mathematics</h3>
+                <div class="formula">
+                    <code>Output = c × log(1 + Input)</code><br>
+                    <code>Gamma: Output = Input^γ</code><br>
+                    <code>Exposure: Output = Input × 2^EV</code>
+                </div>
+                <p>Log transformations expand dark values and compress bright ones. Gamma curves control midtone contrast. These match how cameras and displays encode light.</p>
+            </div>
+
+            <div class="interactive-container">
+                <div class="diagram-panel">
+                    <h4>Transfer Function Curves</h4>
+                    <canvas id="logDiagram" width="500" height="400"></canvas>
+                    <div class="diagram-controls">
+                        <label>Transform:
+                            <select id="logTransform">
+                                <option value="log">Logarithmic</option>
+                                <option value="gamma">Gamma</option>
+                                <option value="exposure">Exposure</option>
+                                <option value="srgb">sRGB</option>
+                            </select>
+                        </label>
+                        <label>Value: <input type="range" id="logValue" min="-200" max="200" value="0"></label>
+                    </div>
+                </div>
+
+                <div class="before-after-panel">
+                    <h4>Tonal Adjustment</h4>
+                    <div class="comparison-slider" id="logComparison">
+                        <canvas id="logBefore" width="300" height="300"></canvas>
+                        <canvas id="logAfter" width="300" height="300"></canvas>
+                        <div class="slider-handle"></div>
+                    </div>
+                    <div class="histogram-display">
+                        <canvas id="logHistogram" width="300" height="80"></canvas>
+                    </div>
+                </div>
+            </div>
+
+            <div class="code-panel">
+                <h4>JavaScript Implementation</h4>
+                <pre><code class="language-javascript">// Logarithmic transformation
+function logTransform(imageData, c = 1) {
+    const maxLog = Math.log(256);
+    return applyLUT(imageData, v => {
+        return c * Math.log(1 + v) / maxLog * 255;
+    });
+}
+
+// Gamma correction
+function gammaCorrect(imageData, gamma) {
+    return applyLUT(imageData, v => {
+        return 255 * Math.pow(v / 255, gamma);
+    });
+}
+
+// Exposure adjustment (in stops/EV)
+function adjustExposure(imageData, ev) {
+    const multiplier = Math.pow(2, ev);
+    return applyLUT(imageData, v => {
+        return Math.min(255, v * multiplier);
+    });
+}
+
+// sRGB encoding/decoding (matches display gamma)
+function linearToSRGB(linear) {
+    if (linear <= 0.0031308) {
+        return linear * 12.92;
+    }
+    return 1.055 * Math.pow(linear, 1/2.4) - 0.055;
+}
+
+function sRGBToLinear(srgb) {
+    if (srgb <= 0.04045) {
+        return srgb / 12.92;
+    }
+    return Math.pow((srgb + 0.055) / 1.055, 2.4);
+}
+
+// Generic LUT application
+function applyLUT(imageData, transform) {
+    const { width, height, data } = imageData;
+    const output = new Uint8ClampedArray(data.length);
+
+    // Pre-compute lookup table for efficiency
+    const lut = new Uint8ClampedArray(256);
+    for (let i = 0; i < 256; i++) {
+        lut[i] = Math.round(transform(i));
+    }
+
+    for (let i = 0; i < data.length; i += 4) {
+        output[i] = lut[data[i]];
+        output[i + 1] = lut[data[i + 1]];
+        output[i + 2] = lut[data[i + 2]];
+        output[i + 3] = data[i + 3];
+    }
+    return new ImageData(output, width, height);
+}</code></pre>
+            </div>
+        </section>
+
+        <!-- Bézier Curves Section -->
+        <section id="bezier" class="demo-section">
+            <div class="section-header">
+                <h2>Bézier Curves (Levels & Curves)</h2>
+                <p class="math-intro">Bézier curves allow precise, smooth control over tonal mapping. Photoshop's Curves tool uses cubic Bézier splines to let users reshape the relationship between input and output values.</p>
+            </div>
+
+            <div class="math-explanation">
+                <h3>The Mathematics</h3>
+                <div class="formula">
+                    <code>B(t) = (1-t)³P₀ + 3(1-t)²tP₁ + 3(1-t)t²P₂ + t³P₃</code>
+                </div>
+                <p>Four control points define each curve segment. P₀ and P₃ are endpoints; P₁ and P₂ control the curve's shape. Multiple segments join to form complex curves.</p>
+            </div>
+
+            <div class="interactive-container">
+                <div class="diagram-panel">
+                    <h4>Interactive Curves Editor</h4>
+                    <canvas id="bezierDiagram" width="500" height="400"></canvas>
+                    <div class="diagram-controls">
+                        <label>Channel:
+                            <select id="bezierChannel">
+                                <option value="rgb">RGB (Luminosity)</option>
+                                <option value="r">Red</option>
+                                <option value="g">Green</option>
+                                <option value="b">Blue</option>
+                            </select>
+                        </label>
+                        <button id="bezierReset" class="reset-btn">Reset Curve</button>
+                        <span class="hint">Click to add points, drag to adjust</span>
+                    </div>
+                </div>
+
+                <div class="before-after-panel">
+                    <h4>Curves Adjustment</h4>
+                    <div class="comparison-slider" id="bezierComparison">
+                        <canvas id="bezierBefore" width="300" height="300"></canvas>
+                        <canvas id="bezierAfter" width="300" height="300"></canvas>
+                        <div class="slider-handle"></div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="code-panel">
+                <h4>JavaScript Implementation</h4>
+                <pre><code class="language-javascript">// Cubic Bézier curve evaluation
+function cubicBezier(t, p0, p1, p2, p3) {
+    const mt = 1 - t;
+    return mt*mt*mt * p0 +
+           3 * mt*mt * t * p1 +
+           3 * mt * t*t * p2 +
+           t*t*t * p3;
+}
+
+// Generate LUT from control points
+function curvesToLUT(controlPoints) {
+    const lut = new Uint8ClampedArray(256);
+
+    // Sort points by x coordinate
+    const points = [...controlPoints].sort((a, b) => a.x - b.x);
+
+    // Ensure endpoints exist
+    if (points[0].x !== 0) points.unshift({ x: 0, y: 0 });
+    if (points[points.length - 1].x !== 255) points.push({ x: 255, y: 255 });
+
+    // Build spline through points
+    for (let i = 0; i < 256; i++) {
+        // Find which segment we're in
+        let segIdx = 0;
+        while (segIdx < points.length - 1 && points[segIdx + 1].x < i) {
+            segIdx++;
+        }
+
+        const p0 = points[segIdx];
+        const p1 = points[Math.min(segIdx + 1, points.length - 1)];
+
+        // Calculate control points for smooth curve
+        const prev = points[Math.max(0, segIdx - 1)];
+        const next = points[Math.min(segIdx + 2, points.length - 1)];
+
+        // Catmull-Rom to Bézier conversion
+        const c1 = {
+            x: p0.x + (p1.x - prev.x) / 6,
+            y: p0.y + (p1.y - prev.y) / 6
+        };
+        const c2 = {
+            x: p1.x - (next.x - p0.x) / 6,
+            y: p1.y - (next.y - p0.y) / 6
+        };
+
+        // Find t for this x value
+        const t = (i - p0.x) / (p1.x - p0.x || 1);
+        lut[i] = Math.round(cubicBezier(t, p0.y, c1.y, c2.y, p1.y));
+    }
+
+    return lut;
+}
+
+// Apply curves to image
+function applyCurves(imageData, rLUT, gLUT, bLUT) {
+    const { data } = imageData;
+    for (let i = 0; i < data.length; i += 4) {
+        data[i] = rLUT[data[i]];
+        data[i + 1] = gLUT[data[i + 1]];
+        data[i + 2] = bLUT[data[i + 2]];
+    }
+    return imageData;
+}</code></pre>
+            </div>
+        </section>
+
+        <!-- Keystone Correction Section -->
+        <section id="keystone" class="demo-section">
+            <div class="section-header">
+                <h2>Keystone Correction & Geometric Transforms</h2>
+                <p class="math-intro">Perspective transforms correct distortion from camera angles, map textures onto surfaces, or create special effects. They use homogeneous coordinates and matrix multiplication.</p>
+            </div>
+
+            <div class="math-explanation">
+                <h3>The Mathematics</h3>
+                <div class="formula">
+                    <code>[x', y', w'] = [x, y, 1] × [a b c; d e f; g h 1]</code><br>
+                    <code>x_out = x'/w', y_out = y'/w'</code>
+                </div>
+                <p>The 3×3 homography matrix maps quadrilaterals to quadrilaterals. Unlike affine transforms, perspective can make parallel lines converge.</p>
+            </div>
+
+            <div class="interactive-container">
+                <div class="diagram-panel">
+                    <h4>Interactive Perspective Grid</h4>
+                    <canvas id="keystoneDiagram" width="500" height="400"></canvas>
+                    <div class="diagram-controls">
+                        <label>Transform:
+                            <select id="keystoneType">
+                                <option value="perspective">Perspective</option>
+                                <option value="rotate">Rotation</option>
+                                <option value="scale">Scale</option>
+                                <option value="shear">Shear</option>
+                            </select>
+                        </label>
+                        <span class="hint">Drag corners to transform</span>
+                        <button id="keystoneReset" class="reset-btn">Reset</button>
+                    </div>
+                </div>
+
+                <div class="before-after-panel">
+                    <h4>Perspective Correction</h4>
+                    <div class="comparison-slider" id="keystoneComparison">
+                        <canvas id="keystoneBefore" width="300" height="300"></canvas>
+                        <canvas id="keystoneAfter" width="300" height="300"></canvas>
+                        <div class="slider-handle"></div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="code-panel">
+                <h4>JavaScript Implementation</h4>
+                <pre><code class="language-javascript">// Compute homography matrix from 4 point correspondences
+function computeHomography(src, dst) {
+    // Build system of equations: Ah = 0
+    const A = [];
+    for (let i = 0; i < 4; i++) {
+        const [x, y] = src[i];
+        const [u, v] = dst[i];
+        A.push([-x, -y, -1, 0, 0, 0, x*u, y*u, u]);
+        A.push([0, 0, 0, -x, -y, -1, x*v, y*v, v]);
+    }
+
+    // Solve using SVD (simplified for demo)
+    const h = solveHomography(A);
+
+    return [
+        [h[0], h[1], h[2]],
+        [h[3], h[4], h[5]],
+        [h[6], h[7], 1]
+    ];
+}
+
+// Apply homography to a point
+function transformPoint(H, x, y) {
+    const w = H[2][0] * x + H[2][1] * y + H[2][2];
+    return [
+        (H[0][0] * x + H[0][1] * y + H[0][2]) / w,
+        (H[1][0] * x + H[1][1] * y + H[1][2]) / w
+    ];
+}
+
+// Inverse warp image using homography
+function perspectiveWarp(imageData, H) {
+    const { width, height, data } = imageData;
+    const output = new ImageData(width, height);
+    const Hinv = invertMatrix(H);
+
+    for (let y = 0; y < height; y++) {
+        for (let x = 0; x < width; x++) {
+            // Map destination back to source
+            const [srcX, srcY] = transformPoint(Hinv, x, y);
+
+            if (srcX >= 0 && srcX < width && srcY >= 0 && srcY < height) {
+                const color = bilinearSample(data, width, height, srcX, srcY);
+                const idx = (y * width + x) * 4;
+                output.data[idx] = color.r;
+                output.data[idx + 1] = color.g;
+                output.data[idx + 2] = color.b;
+                output.data[idx + 3] = 255;
+            }
+        }
+    }
+    return output;
+}</code></pre>
+            </div>
+        </section>
+
+        <!-- Edge Detection Section -->
+        <section id="edge-detection" class="demo-section">
+            <div class="section-header">
+                <h2>Edge Detection</h2>
+                <p class="math-intro">Edge detection finds boundaries between regions by computing intensity gradients. The Sobel, Prewitt, and Canny operators use convolution and calculus to identify where images change rapidly.</p>
+            </div>
+
+            <div class="math-explanation">
+                <h3>The Mathematics</h3>
+                <div class="formula">
+                    <code>Gx = ∂I/∂x ≈ Sobel_x * I</code><br>
+                    <code>Gy = ∂I/∂y ≈ Sobel_y * I</code><br>
+                    <code>Magnitude = √(Gx² + Gy²)</code><br>
+                    <code>Direction = atan2(Gy, Gx)</code>
+                </div>
+                <p>Gradients are approximated using kernels. The magnitude shows edge strength; direction shows edge orientation. Canny adds non-maximum suppression and hysteresis thresholding.</p>
+            </div>
+
+            <div class="interactive-container">
+                <div class="diagram-panel">
+                    <h4>Gradient Visualization</h4>
+                    <canvas id="edgeDiagram" width="500" height="400"></canvas>
+                    <div class="diagram-controls">
+                        <label>Algorithm:
+                            <select id="edgeAlgorithm">
+                                <option value="sobel">Sobel</option>
+                                <option value="prewitt">Prewitt</option>
+                                <option value="canny">Canny</option>
+                                <option value="laplacian">Laplacian</option>
+                            </select>
+                        </label>
+                        <label>Threshold: <input type="range" id="edgeThreshold" min="0" max="255" value="50"></label>
+                        <label>Show Direction: <input type="checkbox" id="edgeDirection"></label>
+                    </div>
+                </div>
+
+                <div class="before-after-panel">
+                    <h4>Edge Detection Result</h4>
+                    <div class="comparison-slider" id="edgeComparison">
+                        <canvas id="edgeBefore" width="300" height="300"></canvas>
+                        <canvas id="edgeAfter" width="300" height="300"></canvas>
+                        <div class="slider-handle"></div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="code-panel">
+                <h4>JavaScript Implementation</h4>
+                <pre><code class="language-javascript">// Sobel edge detection
+function sobelEdgeDetect(imageData, threshold = 50) {
+    const gray = toGrayscale(imageData);
+    const { width, height } = imageData;
+
+    // Sobel kernels
+    const sobelX = [[-1, 0, 1], [-2, 0, 2], [-1, 0, 1]];
+    const sobelY = [[-1, -2, -1], [0, 0, 0], [1, 2, 1]];
+
+    const gx = convolve(gray, sobelX);
+    const gy = convolve(gray, sobelY);
+
+    const output = new ImageData(width, height);
+
+    for (let i = 0; i < width * height; i++) {
+        const magnitude = Math.sqrt(gx[i] * gx[i] + gy[i] * gy[i]);
+        const edge = magnitude > threshold ? 255 : 0;
+        const idx = i * 4;
+        output.data[idx] = output.data[idx+1] = output.data[idx+2] = edge;
+        output.data[idx + 3] = 255;
+    }
+    return output;
+}
+
+// Canny edge detection
+function cannyEdgeDetect(imageData, lowThresh, highThresh) {
+    // 1. Gaussian blur to reduce noise
+    const blurred = gaussianBlur(imageData, 5, 1.4);
+
+    // 2. Gradient calculation
+    const { magnitude, direction } = computeGradients(blurred);
+
+    // 3. Non-maximum suppression
+    const suppressed = nonMaxSuppression(magnitude, direction);
+
+    // 4. Double thresholding
+    const thresholded = doubleThreshold(suppressed, lowThresh, highThresh);
+
+    // 5. Edge tracking by hysteresis
+    return hysteresis(thresholded);
+}
+
+function nonMaxSuppression(magnitude, direction) {
+    const { width, height } = magnitude;
+    const result = new Float32Array(width * height);
+
+    for (let y = 1; y < height - 1; y++) {
+        for (let x = 1; x < width - 1; x++) {
+            const idx = y * width + x;
+            const angle = direction[idx];
+            const mag = magnitude[idx];
+
+            // Quantize angle to 0, 45, 90, 135 degrees
+            const neighbors = getGradientNeighbors(x, y, angle, width);
+
+            // Suppress if not maximum along gradient
+            if (mag >= magnitude[neighbors[0]] && mag >= magnitude[neighbors[1]]) {
+                result[idx] = mag;
+            }
+        }
+    }
+    return result;
+}</code></pre>
+            </div>
+        </section>
+
+        <!-- Pixel Sorting Section -->
+        <section id="pixel-sorting" class="demo-section">
+            <div class="section-header">
+                <h2>Pixel Sorting</h2>
+                <p class="math-intro">Pixel sorting reorders pixels within rows or columns based on their properties (brightness, hue, saturation), creating distinctive glitch-art effects. Thresholds define which regions to sort.</p>
+            </div>
+
+            <div class="math-explanation">
+                <h3>The Mathematics</h3>
+                <div class="formula">
+                    <code>Brightness = 0.299R + 0.587G + 0.114B</code><br>
+                    <code>Sorted[i] = Pixels.filter(p => threshold_low ≤ f(p) ≤ threshold_high).sort()</code>
+                </div>
+                <p>Pixels are selected by a threshold function, sorted by a comparison key, then replaced in order. Common approaches use edge detection or brightness masks to define sorting intervals.</p>
+            </div>
+
+            <div class="interactive-container">
+                <div class="diagram-panel">
+                    <h4>Sorting Interval Visualization</h4>
+                    <canvas id="sortDiagram" width="500" height="400"></canvas>
+                    <div class="diagram-controls">
+                        <label>Direction:
+                            <select id="sortDirection">
+                                <option value="horizontal">Horizontal</option>
+                                <option value="vertical">Vertical</option>
+                                <option value="diagonal">Diagonal</option>
+                            </select>
+                        </label>
+                        <label>Sort By:
+                            <select id="sortBy">
+                                <option value="brightness">Brightness</option>
+                                <option value="hue">Hue</option>
+                                <option value="saturation">Saturation</option>
+                                <option value="red">Red Channel</option>
+                            </select>
+                        </label>
+                        <label>Threshold: <input type="range" id="sortThreshold" min="0" max="255" value="128"></label>
+                    </div>
+                </div>
+
+                <div class="before-after-panel">
+                    <h4>Pixel Sorting Effect</h4>
+                    <div class="comparison-slider" id="sortComparison">
+                        <canvas id="sortBefore" width="300" height="300"></canvas>
+                        <canvas id="sortAfter" width="300" height="300"></canvas>
+                        <div class="slider-handle"></div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="code-panel">
+                <h4>JavaScript Implementation</h4>
+                <pre><code class="language-javascript">function pixelSort(imageData, options = {}) {
+    const {
+        direction = 'horizontal',
+        sortBy = 'brightness',
+        threshold = 128,
+        reverse = false
+    } = options;
+
+    const { width, height, data } = imageData;
+    const output = new Uint8ClampedArray(data);
+
+    const getValue = (idx) => {
+        const r = data[idx], g = data[idx+1], b = data[idx+2];
+        switch (sortBy) {
+            case 'brightness': return 0.299*r + 0.587*g + 0.114*b;
+            case 'hue': return rgbToHsl(r, g, b)[0];
+            case 'saturation': return rgbToHsl(r, g, b)[1];
+            case 'red': return r;
+            default: return r + g + b;
+        }
+    };
+
+    const sortLine = (pixels) => {
+        // Find sorting intervals based on threshold
+        const intervals = [];
+        let start = -1;
+
+        for (let i = 0; i < pixels.length; i++) {
+            const val = getValue(pixels[i]);
+            if (val > threshold) {
+                if (start === -1) start = i;
+            } else {
+                if (start !== -1) {
+                    intervals.push([start, i]);
+                    start = -1;
+                }
+            }
+        }
+        if (start !== -1) intervals.push([start, pixels.length]);
+
+        // Sort each interval
+        for (const [s, e] of intervals) {
+            const segment = pixels.slice(s, e);
+            segment.sort((a, b) => {
+                const diff = getValue(a) - getValue(b);
+                return reverse ? -diff : diff;
+            });
+
+            // Write sorted pixels back
+            for (let i = 0; i < segment.length; i++) {
+                const srcIdx = segment[i];
+                const dstIdx = pixels[s + i];
+                for (let c = 0; c < 4; c++) {
+                    output[dstIdx + c] = data[srcIdx + c];
+                }
+            }
+        }
+    };
+
+    if (direction === 'horizontal') {
+        for (let y = 0; y < height; y++) {
+            const row = [];
+            for (let x = 0; x < width; x++) {
+                row.push((y * width + x) * 4);
+            }
+            sortLine(row);
+        }
+    } else {
+        for (let x = 0; x < width; x++) {
+            const col = [];
+            for (let y = 0; y < height; y++) {
+                col.push((y * width + x) * 4);
+            }
+            sortLine(col);
+        }
+    }
+
+    return new ImageData(output, width, height);
+}</code></pre>
+            </div>
+        </section>
+    </main>
+
+    <footer>
+        <p>Interactive Image Mathematics Demos</p>
+        <p class="credits">Built with vanilla JavaScript, HTML5 Canvas, and pure CSS</p>
+    </footer>
+
+    <script src="utils.js"></script>
+    <script src="app.js"></script>
+    <script src="demos.js"></script>
+</body>
+</html>
